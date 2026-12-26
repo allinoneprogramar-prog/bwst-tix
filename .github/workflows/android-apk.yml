@@ -47,18 +47,17 @@ jobs:
       - name: Build Debug APK
         shell: bash
         run: |
-          set -o pipefail
+          set -uo pipefail
+          BUILD_CMD="gradle assembleDebug --no-daemon --stacktrace -Dorg.gradle.jvmargs=-Xmx3g"
           if [ "$USE_WRAPPER" = "1" ]; then
-            ./gradlew assembleDebug --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g" 2>&1 | tee /tmp/gradle.log
-          else
-            gradle assembleDebug --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g" 2>&1 | tee /tmp/gradle.log
+            BUILD_CMD="./gradlew assembleDebug --no-daemon --stacktrace -Dorg.gradle.jvmargs=-Xmx3g"
           fi
-          STATUS=$?
-          if [ "$STATUS" -ne 0 ]; then
-            grep -E "(^e: |ERROR:|FAILURE:|What went wrong:|Execution failed|AAPT:|error:|Unresolved reference|not well-formed|Exception:)" /tmp/gradle.log | tail -n 12 | while IFS= read -r line; do
-              echo "::error::$line"
+          if ! $BUILD_CMD 2>&1 | tee /tmp/gradle.log; then
+            (grep -E "(^e: |ERROR:|FAILURE:|What went wrong:|Execution failed|AAPT:|error:|Unresolved reference|not well-formed|not found|Exception:)" /tmp/gradle.log || tail -n 12 /tmp/gradle.log) | tail -n 14 | while IFS= read -r line; do
+              SAFE_LINE="${line//%/%%}"
+              echo "::error::$SAFE_LINE"
             done
-            exit "$STATUS"
+            exit 1
           fi
           ls -lh app/build/outputs/apk/debug/*.apk
 
