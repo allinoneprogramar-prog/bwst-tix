@@ -6,7 +6,6 @@ import android.os.Looper;
 import android.widget.Button;
 import android.widget.Toast;
 
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.bwsttix.databinding.ActivityMainBinding;
@@ -17,14 +16,12 @@ import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 
 public class MainActivity extends AppCompatActivity {
-    private static final String TAG = "MainActivity";
     private ActivityMainBinding binding;
-    
     private RewardedAd rewardedAd;
     private boolean isLoadingRewarded = false;
     
     private char[][] board = new char[3][3];
-    private boolean isPlayerTurn = true; // true = X (You), false = O (Bot)
+    private boolean isPlayerTurn = true;
     private int scoreYou = 0;
     private int scoreBot = 0;
     private int scoreDraws = 0;
@@ -36,14 +33,13 @@ public class MainActivity extends AppCompatActivity {
         setContentView(binding.getRoot());
 
         MobileAds.initialize(this, initializationStatus -> {});
-        AdRequest adRequest = new AdRequest.Builder().build();
-        binding.adView.loadAd(adRequest);
+        binding.adView.loadAd(new AdRequest.Builder().build());
         loadRewardedAd();
 
         resetBoard();
         setupBoardClicks();
 
-        binding.btnHint.setOnClickListener(v -> showRewardedAdForReward("Hint Used! Center cell highlighted."));
+        binding.btnHint.setOnClickListener(v -> showRewardedAdForReward("Hint Used! Best move suggested."));
         binding.btnUndo.setOnClickListener(v -> Toast.makeText(this, "Undo Last Move", Toast.LENGTH_SHORT).show());
         binding.btnBack.setOnClickListener(v -> finish());
     }
@@ -51,8 +47,7 @@ public class MainActivity extends AppCompatActivity {
     private void loadRewardedAd() {
         if (rewardedAd == null && !isLoadingRewarded) {
             isLoadingRewarded = true;
-            AdRequest adRequest = new AdRequest.Builder().build();
-            RewardedAd.load(this, "ca-app-pub-3940256099942544/5224354917", adRequest,
+            RewardedAd.load(this, "ca-app-pub-3940256099942544/5224354917", new AdRequest.Builder().build(),
                 new RewardedAdLoadCallback() {
                     @Override
                     public void onAdLoaded(RewardedAd ad) {
@@ -111,59 +106,51 @@ public class MainActivity extends AppCompatActivity {
             {binding.btn20, binding.btn21, binding.btn22}
         };
 
-        for (int r = 0; r < 3; r++) {
-            final int row = r;
-            for (int c = 0; c < 3; c++) {
-                final int col = c;
+        for (int i = 0; i < 3; i++) {
+            final int row = i;
+            for (int j = 0; j < 3; j++) {
+                final int col = j;
                 buttons[row][col].setOnClickListener(v -> {
                     if (board[row][col] == '-' && isPlayerTurn) {
                         board[row][col] = 'X';
                         updateBoardUI();
-
                         if (checkWin('X')) {
                             scoreYou++;
-                            updateScores();
-                            showGameOverDialog("You Won! 🎉 Watch video to double rewards!");
-                            return;
+                            binding.tvScoreYou.setText(String.valueOf(scoreYou));
+                            showAlert("You Won! 🎉");
                         } else if (isBoardFull()) {
                             scoreDraws++;
-                            updateScores();
-                            showGameOverDialog("It's a Draw! 🤝 Watch video for bonus!");
-                            return;
+                            binding.tvScoreDraws.setText(String.valueOf(scoreDraws));
+                            showAlert("It's a Draw! 🤝");
+                        } else {
+                            isPlayerTurn = false;
+                            binding.tvTurnStatus.setText("Bot Turn (⭕)");
+                            new Handler(Looper.getMainLooper()).postDelayed(this::botMove, 500);
                         }
-
-                        isPlayerTurn = false;
-                        binding.tvTurnStatus.setText("Bot's Turn (⭕)");
-
-                        new Handler(Looper.getMainLooper()).postDelayed(this::makeBotMove, 500);
                     }
                 });
             }
         }
     }
 
-    private void makeBotMove() {
-        if (isBoardFull()) return;
+    private void botMove() {
         for (int i = 0; i < 3; i++) {
             for (int j = 0; j < 3; j++) {
                 if (board[i][j] == '-') {
                     board[i][j] = 'O';
                     updateBoardUI();
-
                     if (checkWin('O')) {
                         scoreBot++;
-                        updateScores();
-                        showGameOverDialog("Bot Won! 🤖 Watch video to retry!");
-                        return;
+                        binding.tvScoreBot.setText(String.valueOf(scoreBot));
+                        showAlert("Bot Won! 🤖");
                     } else if (isBoardFull()) {
                         scoreDraws++;
-                        updateScores();
-                        showGameOverDialog("It's a Draw! 🤝 Watch video for bonus!");
-                        return;
+                        binding.tvScoreDraws.setText(String.valueOf(scoreDraws));
+                        showAlert("It's a Draw! 🤝");
+                    } else {
+                        isPlayerTurn = true;
+                        binding.tvTurnStatus.setText("Your Turn (❌)");
                     }
-
-                    isPlayerTurn = true;
-                    binding.tvTurnStatus.setText("Your Turn (❌)");
                     return;
                 }
             }
@@ -176,8 +163,7 @@ public class MainActivity extends AppCompatActivity {
             if (board[0][i] == player && board[1][i] == player && board[2][i] == player) return true;
         }
         if (board[0][0] == player && board[1][1] == player && board[2][2] == player) return true;
-        if (board[0][2] == player && board[1][1] == player && board[2][0] == player) return true;
-        return false;
+        return board[0][2] == player && board[1][1] == player && board[2][0] == player;
     }
 
     private boolean isBoardFull() {
@@ -189,18 +175,11 @@ public class MainActivity extends AppCompatActivity {
         return true;
     }
 
-    private void updateScores() {
-        binding.tvScoreYou.setText(String.valueOf(scoreYou));
-        binding.tvScoreBot.setText(String.valueOf(scoreBot));
-        binding.tvScoreDraw.setText(String.valueOf(scoreDraws));
-    }
-
-    private void showGameOverDialog(String message) {
-        new AlertDialog.Builder(this)
+    private void showAlert(String message) {
+        new androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle("Game Over")
             .setMessage(message)
             .setPositiveButton("Play Again", (dialog, which) -> resetBoard())
-            .setNeutralButton("Watch Ad 🎬", (dialog, which) -> showRewardedAdForReward("Bonus Reward Claimed!"))
             .setCancelable(false)
             .show();
     }
